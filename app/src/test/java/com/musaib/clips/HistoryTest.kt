@@ -75,4 +75,10 @@ class HistoryTest {
         assertEquals(listOf("b"), History.clear(clips).texts())
         assertEquals(listOf("a"), History.delete(clips, clips.first().id).texts())
     }
+
+    @Test
+    fun pinnedItemsAreShownFirst() {
+        val clips = listOf(Clip(3, "new"), Clip(2, "kept", pinned = true), Clip(1, "old"))
+        assertEquals(listOf(2L, 3L, 1L), History.search(clips, "").map { it.id })
+    }
 }

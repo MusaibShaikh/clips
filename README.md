@@ -2,10 +2,17 @@
 
 Windows-style clipboard history (Win+V) for Android. Keeps your last copies, text and images, and pastes the one you pick into the field you were typing in. Works offline: the app requests no permissions, not even internet.
 
+| Setup | History | Search |
+| --- | --- | --- |
+| <img src="docs/setup.png" width="240" alt="Setup screen"> | <img src="docs/history.png" width="240" alt="Clipboard history panel"> | <img src="docs/search.png" width="240" alt="Searching the history"> |
+
+[Watch the demo video](docs/demo.mp4) (Android 17 emulator; the two coloured blocks are test pictures).
+
 ## Features
 
 - Text and image history: the last 25 items, plus anything you pin
 - Tap an item to paste it
+- Pinned items stay at the top and survive Clear all
 - Search text items, share pictures, undo Delete and Clear all
 - Open it with Android's accessibility shortcut, or an optional edge tab shown while the keyboard is up
 - History encrypted with a key held in the Android Keystore, excluded from backups
@@ -36,6 +43,12 @@ So:
 - A copy made through an unlabelled icon can be missed. Opening the history still picks up the current clipboard.
 - Detection of "Copy image" style labels and "copied" messages assumes English; system Copy and Cut work in any language.
 - Images paste only into apps that accept them. Images over 20 MB are skipped.
+
+Android 12 and newer shows a "Clips pasted from your clipboard" notice when Clips saves a copy. That is the system telling you the clipboard was read; you can turn it off for all apps under Settings > Security & privacy > Privacy controls > Show clipboard access.
+
+Release builds block screenshots and screen recording of the history.
+
+Tested on an Android 17 emulator. The minimum is Android 10, but older versions have not been run.
 
 An accessibility service can read what is on screen. Clips uses it only to notice copies and to paste, and has no way to send anything off the phone.
 

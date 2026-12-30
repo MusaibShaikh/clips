@@ -28,10 +28,11 @@ object History {
 
     fun clear(clips: List<Clip>) = clips.filter { it.pinned }
 
-    /** Text items containing [query]; pictures have nothing to match. */
+    /** What to show: pinned first, narrowed to text containing [query] (pictures have nothing to match). */
     fun search(clips: List<Clip>, query: String): List<Clip> {
         val wanted = query.trim()
-        return if (wanted.isEmpty()) clips else clips.filter { it.image == null && it.text.contains(wanted, ignoreCase = true) }
+        val matches = if (wanted.isEmpty()) clips else clips.filter { it.image == null && it.text.contains(wanted, ignoreCase = true) }
+        return matches.sortedByDescending { it.pinned }
     }
 
     /** Undoes a delete or clear: [before] comes back, keeping anything copied since. */
