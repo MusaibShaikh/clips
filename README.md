@@ -2,6 +2,8 @@
 
 Windows-style clipboard history (Win+V) for Android. Keeps your last copies, text and images, and pastes the one you pick into the field you were typing in. Works offline: the app requests no permissions, not even internet.
 
+**[Download the latest release](https://github.com/MusaibShaikh/clips/releases/latest)**. Testers and suggestions are welcome: [open an issue](https://github.com/MusaibShaikh/clips/issues).
+
 ## Features
 
 - Text and image history: the last 25 items, plus anything you pin
@@ -23,9 +25,11 @@ Android 10 or newer.
 
 ## Install
 
-1. Build the APK (below) and install it.
+1. Download the `.apk` file from the [latest release](https://github.com/MusaibShaikh/clips/releases/latest), open it on your phone and allow the install when Android asks.
 2. Open Clips, tap **Open accessibility settings** and turn Clips on.
 3. Turn on the Clips accessibility shortcut, or switch on **Show edge handle** in the app.
+
+To update, install the newer file over the old one. Your history is kept.
 
 If Android says the setting is restricted: App info → ⋮ → **Allow restricted settings**.
 
