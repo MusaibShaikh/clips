@@ -6,6 +6,7 @@ Windows-style clipboard history (Win+V) for Android. Keeps your last copies, tex
 
 - Text and image history: the last 25 items, plus anything you pin
 - Tap an item to paste it
+- Copy a picture from apps with no Copy option: tap Share, then **Copy with Clips**
 - Pinned items stay at the top and survive Clear all
 - Search text items, share pictures, undo Delete and Clear all
 - Open it with Android's accessibility shortcut, or an optional edge tab shown while the keyboard is up

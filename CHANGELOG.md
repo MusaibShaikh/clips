@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7
+
+- Copy with Clips: share a picture to Clips to copy it, from apps that have no Copy option for pictures.
+
 ## 1.6
 
 - Pinned items are shown first.

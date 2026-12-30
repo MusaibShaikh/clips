@@ -25,4 +25,8 @@
     <string name="show_handle">Show edge handle</string>
     <string name="try_here">Try copying and pasting here</string>
     <string name="help">Open the history:\n• Turn on the accessibility shortcut for Clips in accessibility settings.\n• Or switch on the edge handle below: while the keyboard is up, swipe the small tab on the right edge inwards (drag it up or down to move it).\n\nTap an item to paste it. Images paste only into apps that accept them. Pinned items survive Clear all. The last 25 others are kept, encrypted, on this phone only.\n\nIf Android says the setting is restricted: App info → ⋮ → Allow restricted settings, then try again.</string>
+    <string name="copy_with_clips">Copy with Clips</string>
+    <string name="copied">Copied to Clips</string>
+    <string name="copy_failed">Could not copy that picture</string>
+    <string name="turn_on_first">Turn on Clips in accessibility settings first</string>
 </resources>
