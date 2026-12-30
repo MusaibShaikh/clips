@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Clips</string>
+    <string name="service_description">Keeps a clipboard history on this device only. It watches for Copy actions so it can save the copied text or image, and pastes the item you pick into the focused text field. Nothing is sent anywhere.</string>
+</resources>
