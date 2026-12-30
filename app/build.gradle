@@ -9,6 +9,12 @@ if (keystoreFile.exists()) {
 }
 
 android {
+    // Unit tests live in src/tests rather than Gradle's default src/test.
+    sourceSets {
+        test.java.srcDirs = ['src/tests/java']
+        test.kotlin.srcDirs = ['src/tests/java']
+    }
+
     namespace 'com.musaib.clips'
     compileSdk 37
 
