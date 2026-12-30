@@ -11,18 +11,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
-import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.Rect
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.InsetDrawable
 import android.net.Uri
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -33,7 +26,6 @@ import android.widget.Toast
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.util.concurrent.Executors
-import kotlin.math.abs
 
 /**
  * Android only lets the focused app (or the keyboard) read the clipboard. This service therefore
@@ -45,7 +37,7 @@ class ClipService : AccessibilityService() {
     private val clipboard by lazy { getSystemService(ClipboardManager::class.java) }
     private lateinit var store: Store
 
-    private var handle: View? = null
+    private var handle: EdgeHandle? = null
     private var grabber: View? = null
     private var panel: Panel? = null
 
@@ -80,8 +72,7 @@ class ClipService : AccessibilityService() {
             main.removeCallbacksAndMessages(null)
             closePanel()
             removeGrabber()
-            handle?.let { windowManager.removeView(it) }
-            handle = null
+            removeHandle()
         }
         super.onDestroy()
     }
@@ -183,7 +174,7 @@ class ClipService : AccessibilityService() {
                     panel?.render()
                 }
             } catch (e: Exception) {
-                Log.w("Clips", "Image not copied: ${e.javaClass.simpleName}")
+                Log.w(TAG, "Image not copied: ${e.javaClass.simpleName}")
             }
         }
     }
@@ -224,7 +215,7 @@ class ClipService : AccessibilityService() {
             .setType(contentResolver.getType(uri))
             .putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        send.clipData = ClipData.newUri(contentResolver, "Clips", uri)
+        send.clipData = ClipData.newUri(contentResolver, LABEL, uri)
         // Started while the panel is still visible, which is what allows a service to open it.
         startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         closePanel()
@@ -234,9 +225,9 @@ class ClipService : AccessibilityService() {
         val image = clip.image
         clipboard.setPrimaryClip(
             if (image == null) {
-                ClipData.newPlainText("Clips", clip.text)
+                ClipData.newPlainText(LABEL, clip.text)
             } else {
-                ClipData.newUri(contentResolver, "Clips", ImageProvider.uri(this, image))
+                ClipData.newUri(contentResolver, LABEL, ImageProvider.uri(this, image))
             },
         )
         closePanel()
@@ -248,111 +239,30 @@ class ClipService : AccessibilityService() {
         }, PASTE_DELAY_MS)
     }
 
-    private fun isDark() =
-        resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-
-    /** The opposite hue of the theme accent: a blue theme gives an orange tab. */
-    private fun contrastColor(): Int {
-        val accent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            getColor(android.R.color.system_accent1_500)
-        } else {
-            0xFF2563EB.toInt()
-        }
-        val hsv = FloatArray(3)
-        Color.colorToHSV(accent, hsv)
-        hsv[0] = (hsv[0] + 180f) % 360f
-        hsv[1] = 0.9f
-        hsv[2] = if (isDark()) 1f else 0.85f
-        return Color.HSVToColor(hsv)
-    }
-
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (instance === this) refreshHandle()
     }
 
-    /** A thin tab on the right edge, shown while the keyboard is up: swipe it inwards to open, drag it up or down to move it. */
-    @SuppressLint("ClickableViewAccessibility")
+    /** Adds or removes the edge tab to match the setting. It shows only while the keyboard is up. */
     fun refreshHandle() {
-        handle?.let { windowManager.removeView(it) }
-        handle = null
+        removeHandle()
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         if (!prefs.getBoolean(PREF_HANDLE, false)) return
-
-        val density = resources.displayMetrics.density
-        fun dp(value: Int) = (value * density).toInt()
-
-        val area = Rect()
-        val areas = listOf(area)
-        val view = object : View(this) {
-            override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-                // Without this the system "back" gesture swallows the swipe.
-                area.set(0, 0, width, height)
-                systemGestureExclusionRects = areas
-            }
-        }
-        // Contrasts with the theme; the outline covers backgrounds that happen to match.
-        val pill = GradientDrawable().apply {
-            setColor(contrastColor())
-            setStroke(dp(1), if (isDark()) 0xFF000000.toInt() else 0xFFFFFFFF.toInt())
-            cornerRadius = dp(3).toFloat()
-        }
-        // The window is wider than the visible pill so it stays easy to swipe.
-        view.background = InsetDrawable(pill, dp(10), 0, dp(1), 0)
-        view.contentDescription = getString(R.string.open_history)
-        // Touches are handled below; this is for screen readers.
-        view.setOnClickListener { togglePanel() }
-
-        val params = WindowManager.LayoutParams(
-            dp(20), dp(72),
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            y = prefs.getInt(PREF_HANDLE_Y, -dp(120))
-        }
-
-        var downX = 0f
-        var downY = 0f
-        var startY = 0
-        var moving = false
-        view.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downX = event.rawX
-                    downY = event.rawY
-                    startY = params.y
-                    moving = false
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = event.rawX - downX
-                    val dy = event.rawY - downY
-                    if (!moving && abs(dy) > dp(16) && abs(dy) > abs(dx)) moving = true
-                    if (moving) {
-                        params.y = startY + dy.toInt()
-                        windowManager.updateViewLayout(view, params)
-                    }
-                }
-                MotionEvent.ACTION_UP -> {
-                    if (moving) {
-                        prefs.edit().putInt(PREF_HANDLE_Y, params.y).apply()
-                    } else if (downX - event.rawX > dp(24)) {
-                        togglePanel()
-                    }
-                }
-            }
-            true
-        }
-        handle = view
-        windowManager.addView(view, params)
+        handle = EdgeHandle(this, prefs, ::togglePanel).also { windowManager.addView(it, it.params) }
         showHandleWithKeyboard()
     }
 
+    private fun removeHandle() {
+        handle?.let { windowManager.removeView(it) }
+        handle = null
+    }
+
     companion object {
+        private const val TAG = "Clips"
+        private const val LABEL = "Clips"
         const val PREFS = "settings"
         const val PREF_HANDLE = "handle"
-        private const val PREF_HANDLE_Y = "handleY"
         private const val PREF_SEEN = "seenCopy"
         private const val EXTRA_SENSITIVE = "android.content.extra.IS_SENSITIVE"
         private const val CAPTURE_DELAY_MS = 350L

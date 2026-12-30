@@ -56,6 +56,10 @@ Tested on an Android 17 emulator. The minimum is Android 10, but older versions 
 
 An accessibility service can read what is on screen. Clips uses it only to notice copies and to paste, and has no way to send anything off the phone.
 
+## Credits
+
+Yes, this app was made partially using [Claude](https://claude.com/claude-code), Anthropic's AI assistant.
+
 ## Build
 
 Needs JDK 17 and the Android SDK (platform 37). Point `local.properties` at the SDK with `sdk.dir=...`.

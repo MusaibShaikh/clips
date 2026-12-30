@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
@@ -41,9 +42,7 @@ class MainActivity : Activity() {
                     }
                 },
             )
-            addView(
-                android.widget.EditText(context).apply { setHint(R.string.try_here) },
-            )
+            addView(EditText(context).apply { setHint(R.string.try_here) })
         }
         val scroll = ScrollView(this).apply {
             fitsSystemWindows = true
@@ -62,6 +61,7 @@ class MainActivity : Activity() {
     private fun text(value: String) = TextView(this).apply {
         text = value
         textSize = 15f
-        setPadding(0, 24, 0, 24)
+        val gap = (8 * resources.displayMetrics.density).toInt()
+        setPadding(0, gap, 0, gap)
     }
 }
