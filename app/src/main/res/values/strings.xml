@@ -29,4 +29,9 @@
     <string name="copied">Copied to Clips</string>
     <string name="copy_failed">Could not copy that picture</string>
     <string name="turn_on_first">Turn on Clips in accessibility settings first</string>
+    <string name="privacy_policy">Privacy policy</string>
+    <string name="disclosure_title">Clips uses accessibility access</string>
+    <string name="disclosure">Clips uses Android\'s AccessibilityService API to keep your clipboard history. With this access it:\n\n• notices when you tap Copy or Cut, or an app says something was copied, and whether the keyboard is open\n• reads the clipboard and saves the copied text or picture\n• pastes the item you pick into the text field you are using\n\nThis can include private things you copy. The history is stored encrypted on this phone only. Clips has no internet permission and does not collect or send your data.\n\nDo you agree?</string>
+    <string name="agree">Agree</string>
+    <string name="not_now">Not now</string>
 </resources>
