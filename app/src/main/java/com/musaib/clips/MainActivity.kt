@@ -24,16 +24,16 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
             addView(status)
-            addView(text(HELP))
+            addView(text(getString(R.string.help)))
             addView(
                 Button(context).apply {
-                    text = "Open accessibility settings"
+                    setText(R.string.open_settings)
                     setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                 },
             )
             addView(
                 Switch(context).apply {
-                    text = "Show edge handle"
+                    setText(R.string.show_handle)
                     isChecked = prefs.getBoolean(ClipService.PREF_HANDLE, false)
                     setOnCheckedChangeListener { _, on ->
                         prefs.edit().putBoolean(ClipService.PREF_HANDLE, on).apply()
@@ -42,7 +42,7 @@ class MainActivity : Activity() {
                 },
             )
             addView(
-                android.widget.EditText(context).apply { hint = "Try copying and pasting here" },
+                android.widget.EditText(context).apply { setHint(R.string.try_here) },
             )
         }
         val scroll = ScrollView(this).apply {
@@ -56,21 +56,12 @@ class MainActivity : Activity() {
         super.onResume()
         val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
             ?.split(':')?.any { it.startsWith("$packageName/") } == true
-        status.text = if (enabled) "Clips is on" else "Clips is off. Turn it on in accessibility settings."
+        status.setText(if (enabled) R.string.status_on else R.string.status_off)
     }
 
     private fun text(value: String) = TextView(this).apply {
         text = value
         textSize = 15f
         setPadding(0, 24, 0, 24)
-    }
-
-    private companion object {
-        const val HELP =
-            "Open the history:\n" +
-                "• Turn on the accessibility shortcut for Clips in accessibility settings.\n" +
-                "• Or switch on the edge handle below: while the keyboard is up, swipe the small tab on the right edge inwards (drag it up or down to move it).\n\n" +
-                "Tap an item to paste it. Images paste only into apps that accept them. Pinned items survive Clear all. The last 25 others are kept, encrypted, on this phone only.\n\n" +
-                "If Android says the setting is restricted: App info → ⋮ → Allow restricted settings, then try again."
     }
 }

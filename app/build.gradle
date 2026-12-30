@@ -1,6 +1,5 @@
 plugins {
     id 'com.android.application'
-    id 'org.jetbrains.kotlin.android'
 }
 
 def keystoreProps = new Properties()
@@ -11,14 +10,14 @@ if (keystoreFile.exists()) {
 
 android {
     namespace 'com.musaib.clips'
-    compileSdk 35
+    compileSdk 37
 
     defaultConfig {
         applicationId 'com.musaib.clips'
         minSdk 29
-        targetSdk 35
-        versionCode 5
-        versionName '1.4'
+        targetSdk 37
+        versionCode 6
+        versionName '1.5'
     }
 
     signingConfigs {
@@ -48,8 +47,11 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = '17'
+    lint {
+        abortOnError true
+        warningsAsErrors true
+        // Versions are pinned on purpose; a newer release should not break the build.
+        disable 'AndroidGradlePluginVersion', 'GradleDependency', 'NewerVersionAvailable'
     }
 }
 

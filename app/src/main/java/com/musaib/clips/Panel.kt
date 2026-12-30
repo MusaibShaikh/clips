@@ -8,23 +8,36 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.text.Editable
+import android.os.Build
 import android.text.TextUtils
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.inputmethod.EditorInfo
+import android.widget.Button
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
+import java.util.concurrent.Executor
 
 /** The bottom sheet listing the history. */
 @SuppressLint("ViewConstructor")
 class Panel(
     context: Context,
     private val store: Store,
+    private val io: Executor,
     private val onPick: (Clip) -> Unit,
+    private val onShare: (String) -> Unit,
     private val onClose: () -> Unit,
     private val onFocused: () -> Unit,
 ) : FrameLayout(context) {
@@ -37,6 +50,27 @@ class Panel(
 
     private val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val thumbnails = mutableMapOf<String, Bitmap?>()
+    private val backCallback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) OnBackInvokedCallback { onClose() } else null
+
+    private var query = ""
+    private var readClipboard = false
+
+    private val undoText = label("", 14f, textColor)
+    private var beforeRemoval = emptyList<Clip>()
+    private val undoBar = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        visibility = View.GONE
+        addView(undoText, LinearLayout.LayoutParams(0, WRAP, 1f))
+        addView(
+            button(R.string.undo) {
+                store.update { History.restore(beforeRemoval, it) }
+                visibility = View.GONE
+                render()
+            },
+        )
+    }
+
+    private val sheet: LinearLayout
 
     init {
         setBackgroundColor(0x66000000)
@@ -44,30 +78,81 @@ class Panel(
 
         val header = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(label("Clipboard", 18f, textColor), LinearLayout.LayoutParams(0, WRAP, 1f))
             addView(
-                button("Clear all") {
-                    store.update(History::clear)
-                    render()
+                label(context.getString(R.string.panel_title), 18f, textColor).apply { isAccessibilityHeading = true },
+                LinearLayout.LayoutParams(0, WRAP, 1f),
+            )
+            addView(button(R.string.clear_all) { remove(R.string.cleared, History::clear) })
+        }
+        val search = EditText(context).apply {
+            setHint(R.string.search)
+            textSize = 15f
+            setTextColor(textColor)
+            setHintTextColor(textColor and 0x00FFFFFF or 0x99000000.toInt())
+            background = rounded(cardColor, 12)
+            setPadding(dp(12), 0, dp(12), 0)
+            gravity = Gravity.CENTER_VERTICAL
+            isSingleLine = true
+            imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            addTextChangedListener(
+                object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) = Unit
+
+                    override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
+                        query = s.toString()
+                        render()
+                    }
+
+                    override fun afterTextChanged(s: Editable) = Unit
                 },
             )
         }
-        val sheet = LinearLayout(context).apply {
+        sheet = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(12))
             background = rounded(sheetColor, 20)
             isClickable = true
+            // Takes the initial focus, so the keyboard only opens when the search box is tapped.
+            isFocusableInTouchMode = true
             addView(header)
+            addView(search, LinearLayout.LayoutParams(MATCH, dp(48)))
             addView(ScrollView(context).apply { addView(list) }, LinearLayout.LayoutParams(MATCH, 0, 1f))
+            addView(undoBar)
         }
-        val height = (resources.displayMetrics.heightPixels * 0.55f).toInt()
-        addView(sheet, LayoutParams(MATCH, height, Gravity.BOTTOM))
+        addView(sheet, LayoutParams(MATCH, 0, Gravity.BOTTOM))
+        sheet.requestFocus()
+        render()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // Shrinks to fit above the keyboard while searching.
+        val wanted = (resources.displayMetrics.heightPixels * 0.55f).toInt()
+        sheet.layoutParams.height = minOf(wanted, MeasureSpec.getSize(heightMeasureSpec) - paddingBottom)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+        // Overlay windows are not resized for the keyboard on their own.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            setPadding(0, 0, 0, insets.getInsets(WindowInsets.Type.ime()).bottom)
+        }
+        return super.onApplyWindowInsets(insets)
+    }
+
+    private fun remove(message: Int, change: (List<Clip>) -> List<Clip>) {
+        val before = store.clips
+        store.update(change)
+        if (store.clips == before) return
+        beforeRemoval = before
+        undoText.setText(message)
+        undoBar.visibility = View.VISIBLE
         render()
     }
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
-        if (hasWindowFocus) {
+        if (hasWindowFocus && !readClipboard) {
+            readClipboard = true
             onFocused()
             render()
         }
@@ -79,36 +164,61 @@ class Panel(
         return true
     }
 
-    private fun thumbnail(name: String) = thumbnails.getOrPut(name) {
-        val bytes = store.readImage(name) ?: return@getOrPut null
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            findOnBackInvokedDispatcher()?.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback!!)
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(backCallback!!)
+        }
+        super.onDetachedFromWindow()
+    }
+
+    private fun decode(name: String): Bitmap? {
+        val bytes = store.readImage(name) ?: return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         val options = BitmapFactory.Options().apply {
             inSampleSize = 1
-            while (maxOf(bounds.outWidth, bounds.outHeight) / inSampleSize > 600) inSampleSize *= 2
+            while (maxOf(bounds.outWidth, bounds.outHeight) / inSampleSize > THUMBNAIL_PIXELS) inSampleSize *= 2
         }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     }
 
-    private fun picture(name: String): View {
-        val bitmap = thumbnail(name) ?: return label("Image (no preview)", 15f, textColor)
-        return ImageView(context).apply {
-            setImageBitmap(bitmap)
-            scaleType = ImageView.ScaleType.FIT_START
-            adjustViewBounds = true
-            maxHeight = dp(120)
-            setPadding(dp(12), dp(12), dp(12), 0)
-            contentDescription = "Copied image"
+    /** Decrypting and decoding happen in the background so opening the panel never stutters. */
+    private fun picture(name: String) = ImageView(context).apply {
+        scaleType = ImageView.ScaleType.FIT_START
+        adjustViewBounds = true
+        minimumHeight = dp(96)
+        maxHeight = dp(120)
+        setPadding(dp(12), dp(12), dp(12), 0)
+        contentDescription = context.getString(R.string.copied_image)
+        if (name in thumbnails) {
+            setImageBitmap(thumbnails[name])
+        } else {
+            io.execute {
+                val bitmap = decode(name)
+                post {
+                    thumbnails[name] = bitmap
+                    setImageBitmap(bitmap)
+                }
+            }
         }
     }
 
     fun render() {
         list.removeAllViews()
-        if (store.clips.isEmpty()) {
-            list.addView(label("Nothing here yet. Copy some text.", 14f, textColor))
+        val shown = History.search(store.clips, query)
+        if (shown.isEmpty()) {
+            val message = if (store.clips.isEmpty()) R.string.empty else R.string.no_matches
+            list.addView(label(context.getString(message), 14f, textColor))
             return
         }
-        store.clips.forEach { list.addView(card(it), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) }) }
+        shown.forEach { list.addView(card(it), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) }) }
     }
 
     private fun card(clip: Clip): View = LinearLayout(context).apply {
@@ -128,17 +238,13 @@ class Panel(
         val actions = LinearLayout(context).apply {
             gravity = Gravity.END
             addView(
-                button(if (clip.pinned) "Unpin" else "Pin") {
+                button(if (clip.pinned) R.string.unpin else R.string.pin) {
                     store.update { History.togglePin(it, clip.id) }
                     render()
                 },
             )
-            addView(
-                button("Delete") {
-                    store.update { History.delete(it, clip.id) }
-                    render()
-                },
-            )
+            if (image != null) addView(button(R.string.share) { onShare(image) })
+            addView(button(R.string.delete) { remove(R.string.deleted) { History.delete(it, clip.id) } })
         }
         addView(actions)
     }
@@ -150,7 +256,14 @@ class Panel(
         setPadding(dp(12), dp(10), dp(12), dp(4))
     }
 
-    private fun button(value: String, action: () -> Unit) = label(value, 13f, accent).apply {
+    private fun button(textId: Int, action: () -> Unit) = label(context.getString(textId), 13f, accent).apply {
+        // Screen readers announce it as a button.
+        accessibilityDelegate = object : AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.className = Button::class.java.name
+            }
+        }
         minHeight = dp(48)
         minWidth = dp(64)
         gravity = Gravity.CENTER
@@ -167,6 +280,7 @@ class Panel(
     companion object {
         private const val MATCH = LayoutParams.MATCH_PARENT
         private const val WRAP = LayoutParams.WRAP_CONTENT
+        private const val THUMBNAIL_PIXELS = 600
 
         fun layoutParams(context: Context): WindowManager.LayoutParams {
             var flags = 0
@@ -180,7 +294,12 @@ class Panel(
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 flags,
                 PixelFormat.TRANSLUCENT,
-            )
+            ).apply {
+                softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    fitInsetsTypes = WindowInsets.Type.systemBars()
+                }
+            }
         }
     }
 }

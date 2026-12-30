@@ -28,6 +28,19 @@ object History {
 
     fun clear(clips: List<Clip>) = clips.filter { it.pinned }
 
+    /** Text items containing [query]; pictures have nothing to match. */
+    fun search(clips: List<Clip>, query: String): List<Clip> {
+        val wanted = query.trim()
+        return if (wanted.isEmpty()) clips else clips.filter { it.image == null && it.text.contains(wanted, ignoreCase = true) }
+    }
+
+    /** Undoes a delete or clear: [before] comes back, keeping anything copied since. */
+    fun restore(before: List<Clip>, now: List<Clip>): List<Clip> {
+        val last = before.maxOfOrNull { it.id } ?: 0
+        val added = now.filter { new -> before.none { it.text == new.text && it.image == new.image } }
+        return trim(added.mapIndexed { index, clip -> clip.copy(id = last + index + 1) } + before)
+    }
+
     private fun trim(clips: List<Clip>): List<Clip> {
         var unpinned = 0
         return clips.filter { it.pinned || ++unpinned <= MAX_UNPINNED }

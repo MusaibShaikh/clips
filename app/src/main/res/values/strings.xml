@@ -2,4 +2,27 @@
 <resources>
     <string name="app_name">Clips</string>
     <string name="service_description">Keeps a clipboard history on this device only. It watches for Copy actions so it can save the copied text or image, and pastes the item you pick into the focused text field. Nothing is sent anywhere.</string>
+
+    <string name="panel_title">Clipboard</string>
+    <string name="clear_all">Clear all</string>
+    <string name="pin">Pin</string>
+    <string name="unpin">Unpin</string>
+    <string name="delete">Delete</string>
+    <string name="share">Share</string>
+    <string name="search">Search</string>
+    <string name="no_matches">No matches</string>
+    <string name="undo">Undo</string>
+    <string name="deleted">Item deleted</string>
+    <string name="cleared">History cleared</string>
+    <string name="empty">Nothing here yet. Copy some text or a picture.</string>
+    <string name="copied_image">Copied image</string>
+    <string name="open_history">Open clipboard history</string>
+    <string name="paste_manually">Copied. Long-press a text field to paste.</string>
+
+    <string name="status_on">Clips is on</string>
+    <string name="status_off">Clips is off. Turn it on in accessibility settings.</string>
+    <string name="open_settings">Open accessibility settings</string>
+    <string name="show_handle">Show edge handle</string>
+    <string name="try_here">Try copying and pasting here</string>
+    <string name="help">Open the history:\n• Turn on the accessibility shortcut for Clips in accessibility settings.\n• Or switch on the edge handle below: while the keyboard is up, swipe the small tab on the right edge inwards (drag it up or down to move it).\n\nTap an item to paste it. Images paste only into apps that accept them. Pinned items survive Clear all. The last 25 others are kept, encrypted, on this phone only.\n\nIf Android says the setting is restricted: App info → ⋮ → Allow restricted settings, then try again.</string>
 </resources>

@@ -60,12 +60,14 @@ class ClipService : AccessibilityService() {
     private val capture = Runnable { grabClipboard() }
     private val io = Executors.newSingleThreadExecutor()
 
+    @SuppressLint("InlinedApi")
     override fun onServiceConnected() {
         store = Store(this)
         instance = this
         accessibilityButtonController.registerAccessibilityButtonCallback(buttonCallback)
         @Suppress("DEPRECATION")
         val filter = IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS).apply { addAction(Intent.ACTION_SCREEN_OFF) }
+        // The flag matters from Android 13; older versions ignore it.
         registerReceiver(closer, filter, Context.RECEIVER_EXPORTED)
         refreshHandle()
     }
@@ -99,16 +101,11 @@ class ClipService : AccessibilityService() {
     private fun looksLikeCopy(event: AccessibilityEvent): Boolean {
         val labels = (event.text + event.contentDescription).filterNotNull().map { it.toString().trim() }
         return when (event.eventType) {
-            AccessibilityEvent.TYPE_VIEW_CLICKED -> {
-                val exact = listOf(getString(android.R.string.copy), getString(android.R.string.cut))
-                labels.any { label ->
-                    exact.any { it.equals(label, ignoreCase = true) } ||
-                        (label.length <= 40 && label.startsWith("copy", ignoreCase = true))
-                }
-            }
+            AccessibilityEvent.TYPE_VIEW_CLICKED ->
+                CopyDetector.isCopyClick(labels, getString(android.R.string.copy), getString(android.R.string.cut))
             AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED,
             AccessibilityEvent.TYPE_ANNOUNCEMENT,
-            -> labels.any { it.length <= 80 && it.contains("copied", ignoreCase = true) }
+            -> CopyDetector.isCopiedMessage(labels)
             // Android 13+ shows its own "copied" preview window after a copy.
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ->
                 event.packageName == "com.android.systemui" &&
@@ -155,6 +152,11 @@ class ClipService : AccessibilityService() {
         val clip = clipboard.primaryClip ?: return
         // Password managers and keyboards mark secrets with this flag.
         if (clip.description.extras?.getBoolean(EXTRA_SENSITIVE) == true) return
+        // Each copy is taken in once, so a deleted item does not return while it is still on the clipboard.
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val copiedAt = clip.description.timestamp
+        if (copiedAt != 0L && copiedAt == prefs.getLong(PREF_SEEN, 0L)) return
+        prefs.edit().putLong(PREF_SEEN, copiedAt).apply()
         val item = clip.getItemAt(0) ?: return
         val uri = item.uri
         if (uri != null && clip.description.hasMimeType("image/*")) {
@@ -164,6 +166,7 @@ class ClipService : AccessibilityService() {
         }
         val text = item.text?.toString() ?: return
         store.update { History.add(it, text) }
+        if (panel == null) store.purge()
     }
 
     /** Reading the clip granted us the URI, so the bytes can be copied off the main thread. */
@@ -173,8 +176,10 @@ class ClipService : AccessibilityService() {
                 val type = contentResolver.getType(uri)?.takeIf { it.startsWith("image/") } ?: return@execute
                 val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(type) ?: return@execute
                 val bytes = contentResolver.openInputStream(uri)?.use { readLimited(it) } ?: return@execute
+                val name = store.writeImage(bytes, extension) ?: return@execute
                 main.post {
-                    store.addImage(bytes, extension)
+                    store.update { History.addImage(it, name) }
+                    if (panel == null) store.purge()
                     panel?.render()
                 }
             } catch (e: Exception) {
@@ -201,14 +206,28 @@ class ClipService : AccessibilityService() {
     private fun openPanel() {
         if (isLocked()) return
         removeGrabber()
-        val view = Panel(this, store, onPick = ::paste, onClose = ::closePanel, onFocused = ::saveCurrentClip)
+        val view = Panel(this, store, io, onPick = ::paste, onShare = ::share, onClose = ::closePanel, onFocused = ::saveCurrentClip)
         panel = view
         windowManager.addView(view, Panel.layoutParams(this))
     }
 
     private fun closePanel() {
-        panel?.let { windowManager.removeView(it) }
+        val open = panel ?: return
+        windowManager.removeView(open)
         panel = null
+        store.purge()
+    }
+
+    private fun share(image: String) {
+        val uri = ImageProvider.uri(this, image)
+        val send = Intent(Intent.ACTION_SEND)
+            .setType(contentResolver.getType(uri))
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newUri(contentResolver, "Clips", uri)
+        // Started while the panel is still visible, which is what allows a service to open it.
+        startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        closePanel()
     }
 
     private fun paste(clip: Clip) {
@@ -225,7 +244,7 @@ class ClipService : AccessibilityService() {
         main.postDelayed({
             val field = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
             val pasted = field != null && field.isEditable && field.performAction(AccessibilityNodeInfo.ACTION_PASTE)
-            if (!pasted) Toast.makeText(this, "Copied. Long-press a text field to paste.", Toast.LENGTH_SHORT).show()
+            if (!pasted) Toast.makeText(this, R.string.paste_manually, Toast.LENGTH_SHORT).show()
         }, PASTE_DELAY_MS)
     }
 
@@ -263,10 +282,13 @@ class ClipService : AccessibilityService() {
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
 
+        val area = Rect()
+        val areas = listOf(area)
         val view = object : View(this) {
             override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
                 // Without this the system "back" gesture swallows the swipe.
-                systemGestureExclusionRects = listOf(Rect(0, 0, width, height))
+                area.set(0, 0, width, height)
+                systemGestureExclusionRects = areas
             }
         }
         // Contrasts with the theme; the outline covers backgrounds that happen to match.
@@ -277,7 +299,9 @@ class ClipService : AccessibilityService() {
         }
         // The window is wider than the visible pill so it stays easy to swipe.
         view.background = InsetDrawable(pill, dp(10), 0, dp(1), 0)
-        view.contentDescription = "Open clipboard history"
+        view.contentDescription = getString(R.string.open_history)
+        // Touches are handled below; this is for screen readers.
+        view.setOnClickListener { togglePanel() }
 
         val params = WindowManager.LayoutParams(
             dp(20), dp(72),
@@ -329,12 +353,15 @@ class ClipService : AccessibilityService() {
         const val PREFS = "settings"
         const val PREF_HANDLE = "handle"
         private const val PREF_HANDLE_Y = "handleY"
+        private const val PREF_SEEN = "seenCopy"
         private const val EXTRA_SENSITIVE = "android.content.extra.IS_SENSITIVE"
         private const val CAPTURE_DELAY_MS = 350L
-        private const val GRAB_TIMEOUT_MS = 700L
+        private const val GRAB_TIMEOUT_MS = 1500L
         private const val PASTE_DELAY_MS = 300L
         private const val MAX_IMAGE_BYTES = 20 * 1024 * 1024
 
+        // Cleared in onDestroy.
+        @SuppressLint("StaticFieldLeak")
         var instance: ClipService? = null
             private set
     }

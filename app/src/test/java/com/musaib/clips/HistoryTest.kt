@@ -49,6 +49,25 @@ class HistoryTest {
     }
 
     @Test
+    fun searchIgnoresCaseAndSkipsPictures() {
+        val clips = History.addImage(of("Hello World", "other"), "one.png")
+
+        assertEquals(listOf("Hello World"), History.search(clips, " world ").texts())
+        assertEquals(clips, History.search(clips, "  "))
+    }
+
+    @Test
+    fun undoBringsBackDeletedItemsAndKeepsNewerCopies() {
+        val before = of("a", "b")
+        val now = History.add(History.clear(before), "c")
+
+        val restored = History.restore(before, now)
+
+        assertEquals(listOf("c", "b", "a"), restored.texts())
+        assertEquals(3, restored.map { it.id }.distinct().size)
+    }
+
+    @Test
     fun clearKeepsPinnedAndDeleteRemovesOne() {
         var clips = of("a", "b")
         clips = History.togglePin(clips, clips.first().id)

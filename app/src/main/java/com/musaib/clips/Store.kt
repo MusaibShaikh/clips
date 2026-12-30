@@ -7,13 +7,15 @@ import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 
-/** History on disk: the list in one encrypted file, each picture in its own. Main thread only. */
+/** History on disk: the list in one encrypted file, each picture in its own. The list is main thread only. */
 class Store(context: Context) {
     private val file = File(context.filesDir, "history.bin")
     private val images = imageDir(context).apply { mkdirs() }
 
     var clips: List<Clip> = load()
         private set
+
+    private val dropped = mutableSetOf<String>()
 
     init {
         removeOrphans()
@@ -22,23 +24,30 @@ class Store(context: Context) {
     fun update(change: (List<Clip>) -> List<Clip>) {
         val next = change(clips)
         if (next == clips) return
+        dropped += clips.mapNotNull { it.image } - next.mapNotNull { it.image }.toSet()
         clips = next
         save()
-        removeOrphans()
     }
 
-    /** Stores the picture and puts it at the top of the list. */
-    fun addImage(bytes: ByteArray, extension: String) {
+    /** Deletes pictures no longer listed. Not a full sweep: another may be written but not yet listed. */
+    fun purge() {
+        val used = clips.mapNotNull { it.image }.toSet()
+        dropped.filterNot { it in used }.forEach { File(images, it).delete() }
+        dropped.clear()
+    }
+
+    /** Encrypts the picture to disk and returns its name. Safe to call off the main thread. */
+    fun writeImage(bytes: ByteArray, extension: String): String? {
         val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
         val name = "$hash.$extension"
         val target = File(images, name)
-        try {
+        return try {
             if (!target.exists()) Vault.write(target, bytes)
+            name
         } catch (e: Exception) {
             Log.w(TAG, "Image not saved: ${e.javaClass.simpleName}")
-            return
+            null
         }
-        update { History.addImage(it, name) }
     }
 
     fun readImage(name: String): ByteArray? = try {
