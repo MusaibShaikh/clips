@@ -7,6 +7,7 @@ import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -160,23 +161,37 @@ class ClipService : AccessibilityService() {
         if (panel == null) store.purge()
     }
 
-    /** Reading the clip granted us the URI, so the bytes can be copied off the main thread. */
-    private fun saveImage(uri: Uri) {
+    /** A picture sent from the share sheet: saved, and put on the clipboard ready to paste. */
+    fun copyShared(uri: Uri, done: (Boolean) -> Unit) = saveImage(uri) { name ->
+        if (name != null) clipboard.setPrimaryClip(ClipData.newUri(contentResolver, LABEL, ImageProvider.uri(this, name)))
+        done(name != null)
+    }
+
+    /** The caller holds permission to read the URI, so the bytes can be copied off the main thread. */
+    private fun saveImage(uri: Uri, done: (String?) -> Unit = {}) {
         io.execute {
-            try {
-                val type = contentResolver.getType(uri)?.takeIf { it.startsWith("image/") } ?: return@execute
-                val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(type) ?: return@execute
-                val bytes = contentResolver.openInputStream(uri)?.use { readLimited(it) } ?: return@execute
-                val name = store.writeImage(bytes, extension) ?: return@execute
-                main.post {
+            val name = try {
+                writeImage(uri)
+            } catch (e: Exception) {
+                Log.w(TAG, "Image not copied: ${e.javaClass.simpleName}")
+                null
+            }
+            main.post {
+                if (name != null) {
                     store.update { History.addImage(it, name) }
                     if (panel == null) store.purge()
                     panel?.render()
                 }
-            } catch (e: Exception) {
-                Log.w(TAG, "Image not copied: ${e.javaClass.simpleName}")
+                done(name)
             }
         }
+    }
+
+    private fun writeImage(uri: Uri): String? {
+        val type = contentResolver.getType(uri)?.takeIf { it.startsWith("image/") } ?: return null
+        val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(type) ?: return null
+        val bytes = contentResolver.openInputStream(uri)?.use { readLimited(it) } ?: return null
+        return store.writeImage(bytes, extension)
     }
 
     private fun readLimited(input: InputStream): ByteArray? {
@@ -217,7 +232,10 @@ class ClipService : AccessibilityService() {
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         send.clipData = ClipData.newUri(contentResolver, LABEL, uri)
         // Started while the panel is still visible, which is what allows a service to open it.
-        startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val chooser = Intent.createChooser(send, null)
+            // Sharing out of the history should not offer to copy back into it.
+            .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(this, CopyActivity::class.java)))
+        startActivity(chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         closePanel()
     }
 
