@@ -18,6 +18,10 @@ Windows-style clipboard history (Win+V) for Android. Keeps your last copies, tex
 - History encrypted with a key held in the Android Keystore, excluded from backups
 - Items marked sensitive (as password managers should) are not saved
 
+## Roadmap
+
+- **Sync between phone and desktop:** copy something on the phone and view it on the PC. Not built yet. It needs network access, which the app deliberately does not have today, so it should be opt-in and end-to-end encrypted.
+
 ## Requirements
 
 Android 10 or newer.
