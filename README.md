@@ -2,7 +2,7 @@
 
 Windows-style clipboard history (Win+V) for Android. Keeps your last copies, text and images, and pastes the one you pick into the field you were typing in. Works offline: the app requests no permissions, not even internet.
 
-**[Download the latest release](https://github.com/MusaibShaikh/clips/releases/latest)**. Testers and suggestions are welcome: [open an issue](https://github.com/MusaibShaikh/clips/issues).
+**[Download the latest release](https://github.com/MusaibShaikh/clips/releases/latest)** or see [all releases](https://github.com/MusaibShaikh/clips/releases). Testers and suggestions are welcome: [open an issue](https://github.com/MusaibShaikh/clips/issues).
 
 ## Features
 
@@ -32,6 +32,16 @@ Android 10 or newer.
 To update, install the newer file over the old one. Your history is kept.
 
 If Android says the setting is restricted: App info → ⋮ → **Allow restricted settings**.
+
+## Copying pictures
+
+If the app has its own **Copy** or **Copy image** option, use it and Clips saves the picture. If it does not:
+
+1. Open the picture and tap **Share**.
+2. Choose **Clips** (labelled **Copy with Clips**). You may need to scroll the list of apps.
+3. Wait for **Copied to Clips**.
+
+To paste it, tap the text box where you want it, open Clips and tap the picture. This works only in apps that accept pictures, such as most chat apps.
 
 ## How it works, and its limits
 
