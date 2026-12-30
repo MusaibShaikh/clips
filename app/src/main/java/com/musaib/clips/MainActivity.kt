@@ -1,7 +1,9 @@
 package com.musaib.clips
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
@@ -29,7 +31,7 @@ class MainActivity : Activity() {
             addView(
                 Button(context).apply {
                     setText(R.string.open_settings)
-                    setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                    setOnClickListener { openAccessibilitySettings() }
                 },
             )
             addView(
@@ -43,6 +45,12 @@ class MainActivity : Activity() {
                 },
             )
             addView(EditText(context).apply { setHint(R.string.try_here) })
+            addView(
+                Button(context).apply {
+                    setText(R.string.privacy_policy)
+                    setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL))) }
+                },
+            )
         }
         val scroll = ScrollView(this).apply {
             fitsSystemWindows = true
@@ -58,10 +66,31 @@ class MainActivity : Activity() {
         status.setText(if (enabled) R.string.status_on else R.string.status_off)
     }
 
+    /** Says what accessibility access is used for, and gets agreement, before sending anyone to turn it on. */
+    private fun openAccessibilitySettings() {
+        val prefs = getSharedPreferences(ClipService.PREFS, MODE_PRIVATE)
+        val open = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        if (prefs.getBoolean(PREF_AGREED, false)) return open()
+        AlertDialog.Builder(this)
+            .setTitle(R.string.disclosure_title)
+            .setMessage(R.string.disclosure)
+            .setPositiveButton(R.string.agree) { _, _ ->
+                prefs.edit().putBoolean(PREF_AGREED, true).apply()
+                open()
+            }
+            .setNegativeButton(R.string.not_now, null)
+            .show()
+    }
+
     private fun text(value: String) = TextView(this).apply {
         text = value
         textSize = 15f
         val gap = (8 * resources.displayMetrics.density).toInt()
         setPadding(0, gap, 0, gap)
+    }
+
+    private companion object {
+        const val PREF_AGREED = "agreedToAccessibility"
+        const val PRIVACY_URL = "https://github.com/MusaibShaikh/clips/blob/main/PRIVACY.md"
     }
 }

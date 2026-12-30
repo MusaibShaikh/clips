@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8
+
+- The app explains its use of accessibility access and asks you to agree before opening settings.
+- Privacy policy.
+
 ## 1.7
 
 - Copy with Clips: share a picture to Clips to copy it, from apps that have no Copy option for pictures.
