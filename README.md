@@ -2,12 +2,6 @@
 
 Windows-style clipboard history (Win+V) for Android. Keeps your last copies, text and images, and pastes the one you pick into the field you were typing in. Works offline: the app requests no permissions, not even internet.
 
-| Setup | History | Search |
-| --- | --- | --- |
-| <img src="docs/setup.png" width="240" alt="Setup screen"> | <img src="docs/history.png" width="240" alt="Clipboard history panel"> | <img src="docs/search.png" width="240" alt="Searching the history"> |
-
-[Watch the demo video](docs/demo.mp4) (Android 17 emulator; the two coloured blocks are test pictures).
-
 ## Features
 
 - Text and image history: the last 25 items, plus anything you pin
