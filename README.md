@@ -82,3 +82,7 @@ keyPassword=...
 ```
 
 Keep the keystore backed up. Without it you cannot update an installed copy without uninstalling it, which deletes its history.
+
+## License
+
+[MIT](LICENSE)
